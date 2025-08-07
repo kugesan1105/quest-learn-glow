@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
+import { fetchWithAuth } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TaskForm } from "@/components/teacher/TaskForm";
@@ -45,11 +46,7 @@ export default function ManageTasks() {
   useEffect(() => {
     const fetchTasks = async () => {
       try {
-        const response = await fetch("{url}/tasks"); // Adjust URL if needed
-        if (!response.ok) {
-          throw new Error("Failed to fetch tasks");
-        }
-        const data = await response.json();
+        const data = await fetchWithAuth("/tasks");
         setTasks(data);
       } catch (error) {
         console.error("Error fetching tasks:", error);
@@ -65,18 +62,10 @@ export default function ManageTasks() {
 
   const handleAddTask = async (newTaskData: Omit<Task, 'id' | 'isLocked' | 'isCompleted'>) => {
     try {
-      const response = await fetch("http://localhost:8000/tasks", { // Adjust URL
+      const createdTask = await fetchWithAuth("/tasks", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify({ ...newTaskData, isLocked: false, isCompleted: false }),
       });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Failed to create task");
-      }
-      const createdTask = await response.json();
       setTasks(prevTasks => [...prevTasks, createdTask]);
       setIsAddDialogOpen(false);
       toast({
@@ -102,13 +91,9 @@ export default function ManageTasks() {
     if (taskToDelete === null) return;
     
     try {
-      const response = await fetch(`http://localhost:8000/tasks/${taskToDelete}`, { // Adjust URL
+      await fetchWithAuth(`/tasks/${taskToDelete}`, {
         method: "DELETE",
       });
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.detail || "Failed to delete task");
-      }
       setTasks(prevTasks => prevTasks.filter(task => task.id !== taskToDelete));
       setIsDeleteDialogOpen(false);
       setTaskToDelete(null);

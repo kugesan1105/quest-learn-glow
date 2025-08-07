@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "@/components/ui/use-toast";
 import { Eye, Download, FileText } from "lucide-react";
+import { fetchWithAuth } from "@/lib/api";
 import {
   Table,
   TableBody,
@@ -49,28 +50,16 @@ export default function History() {
     const fetchSubmissions = async () => {
       setIsLoading(true);
       setError(null);
+      const studentEmail = localStorage.getItem("userEmail");
+      if (!studentEmail) {
+        setError("Student identifier not found. Please log in again.");
+        setIsLoading(false);
+        return;
+      }
+      setCurrentStudentId(studentEmail);
       try {
-        const response = await fetch("http://localhost:8000/submissions");
-        if (!response.ok) {
-          throw new Error("Failed to fetch submissions");
-        }
-        const allSubmissions = await response.json() as Submission[];
-
-        // Get student identifier from localStorage
-        const studentEmail = localStorage.getItem("userEmail");
-        console.log("Student email from localStorage:", studentEmail);
-        if (studentEmail) {
-          console.log("Student email from localStorage:", studentEmail);
-          setCurrentStudentId(studentEmail);
-          const studentSubmissions = allSubmissions.filter(
-            (sub) => sub.studentId === studentEmail
-          );
-          setSubmissions(studentSubmissions);
-        } else {
-          // If no student identifier is found, show an error
-          setSubmissions([]);
-          setError("Student identifier not found. Please log in again.");
-        }
+        const allSubmissions = await fetchWithAuth(`/submissions?studentId=${studentEmail}`) as Submission[];
+        setSubmissions(allSubmissions);
       } catch (err) {
         console.error("Error fetching submissions:", err);
         const errorMessage = err instanceof Error ? err.message : "An unknown error occurred.";
@@ -95,11 +84,7 @@ export default function History() {
 
   const downloadFile = async (submission: Submission) => {
     try {
-      const response = await fetch(`http://localhost:8000/submissions/file/${submission.id}`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      const blob = await response.blob();
+      const blob = await fetchWithAuth(`/submissions/file/${submission.id}`, { responseType: 'blob' }) as Blob;
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

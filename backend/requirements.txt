@@ -1,6 +1,9 @@
-fastapi
-uvicorn
+fastapi[all]
 pymongo[snappy]
 python-dotenv
 passlib[bcrypt]
 python-jose[cryptography]
+pytest
+requests
+httpx
+pydantic[email]

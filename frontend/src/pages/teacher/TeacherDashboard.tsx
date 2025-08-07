@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { PlusCircle, Users, FileText } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { fetchWithAuth } from "@/lib/api";
 import {
   Table,
   TableBody,
@@ -37,11 +38,7 @@ export default function TeacherDashboard() {
   useEffect(() => {
     const fetchTasks = async () => {
       try {
-        const response = await fetch("http://localhost:8000/tasks");
-        if (!response.ok) {
-          throw new Error("Failed to fetch tasks");
-        }
-        const data = await response.json();
+        const data = await fetchWithAuth("/tasks");
         setTasks(data);
         console.log("Fetched tasks:", data);
       } catch (error) {
@@ -51,9 +48,7 @@ export default function TeacherDashboard() {
 
     const fetchStudents = async () => {
       try {
-        const response = await fetch("http://localhost:8000/users?role=student");
-        if (!response.ok) throw new Error("Failed to fetch students");
-        const data = await response.json();
+        const data = await fetchWithAuth("/users?role=student");
         setStudents(data);
       } catch (error) {
         setStudents([]);
