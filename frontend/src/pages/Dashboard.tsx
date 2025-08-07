@@ -1,13 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { Navbar } from "@/components/Navbar";
 import { ProgressTracker } from "@/components/ProgressTracker";
-import { TaskCard, Task as TaskCardType } from "@/components/TaskCard"; // Renamed to avoid conflict
+import { TaskCard, Task as TaskCardType } from "@/components/TaskCard";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { User } from "lucide-react";
-import { useAuth } from "@/contexts/AuthContext"; // Added
-import { toast } from "@/components/ui/use-toast"; // Added
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "@/components/ui/use-toast";
+import { fetchWithAuth } from "@/lib/api";
 
 // Define Task interface consistent with backend and TaskCardType
 export interface Task extends TaskCardType {
@@ -46,13 +46,10 @@ export default function Dashboard() {
     const fetchTasksAndSubmissions = async () => {
       setLoadingTasks(true);
       setLoadingSubmissions(true);
+
       try {
-        const response = await fetch("http://localhost:8000/tasks");
-        if (!response.ok) {
-          throw new Error("Failed to fetch tasks");
-        }
-        const data: TaskCardType[] = await response.json();
-        setTasks(data);
+        const data = await fetchWithAuth("/tasks");
+        setTasks(data as TaskCardType[]);
       } catch (error) {
         console.error("Error fetching tasks:", error);
         toast({ title: "Error", description: "Could not load tasks.", variant: "destructive" });
@@ -63,12 +60,8 @@ export default function Dashboard() {
 
       if (user?.email) {
         try {
-          const submissionsResponse = await fetch(`http://localhost:8000/submissions?studentId=${user.email}`);
-          if (!submissionsResponse.ok) {
-            throw new Error("Failed to fetch student submissions");
-          }
-          const submissionsData: Submission[] = await submissionsResponse.json();
-          setStudentSubmissions(submissionsData);
+          const submissionsData = await fetchWithAuth(`/submissions?studentId=${user.email}`);
+          setStudentSubmissions(submissionsData as Submission[]);
         } catch (error) {
           console.error("Error fetching submissions:", error);
           toast({ title: "Error", description: "Could not load your submission data.", variant: "destructive" });

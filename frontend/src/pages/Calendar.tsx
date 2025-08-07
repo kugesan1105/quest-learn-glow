@@ -3,7 +3,8 @@ import { Navbar } from "@/components/Navbar";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "@/components/ui/use-toast"; // Import toast for error notifications
+import { toast } from "@/components/ui/use-toast";
+import { fetchWithAuth } from "@/lib/api";
 
 interface Task {
   id: string;
@@ -45,11 +46,7 @@ export default function CalendarPage() {
   useEffect(() => {
     const fetchTasks = async () => {
       try {
-        const response = await fetch("http://localhost:8000/tasks"); // Adjust URL if needed
-        if (!response.ok) {
-          throw new Error("Failed to fetch tasks for calendar");
-        }
-        const data = await response.json();
+        const data = await fetchWithAuth("/tasks");
         setAllTasks(data);
       } catch (error) {
         console.error("Error fetching tasks:", error);

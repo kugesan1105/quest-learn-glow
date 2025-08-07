@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo } from "react"; // Added useMemo
+import { useState, useEffect, useMemo } from "react";
 import { Navbar } from "@/components/Navbar";
 import { TaskCard } from "@/components/TaskCard";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/use-toast";
-import { useAuth } from "@/contexts/AuthContext"; // Added useAuth
+import { useAuth } from "@/contexts/AuthContext";
+import { fetchWithAuth } from "@/lib/api";
 
 // Define Task interface consistent with backend and TaskCard props
 export interface Task {
@@ -37,40 +38,48 @@ export default function Tasks() {
     const fetchTasksAndSubmissions = async () => {
       setLoadingTasks(true);
       setLoadingSubmissions(true);
-      try {
-        const response = await fetch("http://localhost:8000/tasks");
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const data = await response.json();
-        setTasks(data as Task[]);
-      } catch (error) {
-        console.error("Failed to fetch tasks:", error);
-        toast({
-          title: "Error fetching tasks",
-          description: "Could not load tasks from the server. Please try again later.",
-          variant: "destructive",
-        });
-        setTasks([]);
-      } finally {
-        setLoadingTasks(false);
-      }
 
-      if (user?.email) {
+      const fetchTasks = async () => {
         try {
-          const submissionsResponse = await fetch(`http://localhost:8000/submissions?studentId=${user.email}`);
-          if (!submissionsResponse.ok) {
-            throw new Error("Failed to fetch student submissions");
-          }
-          const submissionsData: Submission[] = await submissionsResponse.json();
-          setStudentSubmissions(submissionsData);
+          const data = await fetchWithAuth("/tasks");
+          setTasks(data as Task[]);
         } catch (error) {
-          console.error("Error fetching submissions:", error);
-          toast({ title: "Error", description: "Could not load your submission data.", variant: "destructive" });
-          setStudentSubmissions([]);
+          console.error("Failed to fetch tasks:", error);
+          toast({
+            title: "Error fetching tasks",
+            description: (error as Error).message || "Could not load tasks. Please try again.",
+            variant: "destructive",
+          });
+          setTasks([]);
         } finally {
-          setLoadingSubmissions(false);
+          setLoadingTasks(false);
         }
+      };
+
+      const fetchSubmissions = async () => {
+        if (user?.email) {
+          try {
+            const submissionsData = await fetchWithAuth(`/submissions?studentId=${user.email}`);
+            setStudentSubmissions(submissionsData as Submission[]);
+          } catch (error) {
+            console.error("Error fetching submissions:", error);
+            toast({
+              title: "Error",
+              description: (error as Error).message || "Could not load submission data.",
+              variant: "destructive",
+            });
+            setStudentSubmissions([]);
+          } finally {
+            setLoadingSubmissions(false);
+          }
+        } else {
+          setLoadingSubmissions(false);
+          setStudentSubmissions([]);
+        }
+      };
+
+      fetchTasks();
+      fetchSubmissions();
       } else {
         setLoadingSubmissions(false);
         setStudentSubmissions([]);

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
+import { fetchWithAuth } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -58,11 +59,7 @@ export default function Submissions() {
   useEffect(() => {
     const fetchSubmissions = async () => {
       try {
-        const response = await fetch("http://localhost:8000/submissions");
-        if (!response.ok) {
-          throw new Error("Failed to fetch submissions");
-        }
-        const data = await response.json();
+        const data = await fetchWithAuth("/submissions");
         setSubmissions(data as Submission[]);
       } catch (error) {
         console.error("Error fetching submissions:", error);
@@ -94,23 +91,14 @@ export default function Submissions() {
   const submitFeedback = async () => {
     if (selectedSubmission) {
       try {
-        const response = await fetch(`http://localhost:8000/submissions/${selectedSubmission.id}/grade`, {
+        const updatedSubmission = await fetchWithAuth(`/submissions/${selectedSubmission.id}/grade`, {
           method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
           body: JSON.stringify({
             feedback: feedbackText,
             grade: grade,
             status: "graded",
           }),
         });
-
-        if (!response.ok) {
-          throw new Error("Failed to submit feedback");
-        }
-
-        const updatedSubmission = await response.json();
 
         setSubmissions(prevSubmissions =>
           prevSubmissions.map(s =>
@@ -137,11 +125,7 @@ export default function Submissions() {
 
   const downloadSubmission = async (submission: Submission) => {
     try {
-      const response = await fetch(`http://localhost:8000/submissions/file/${submission.id}`);
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      const blob = await response.blob();
+      const blob = await fetchWithAuth(`/submissions/file/${submission.id}`, { responseType: 'blob' }) as Blob;
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

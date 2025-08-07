@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { fetchPublic } from '@/lib/api';
 
 type UserRole = 'student' | 'teacher';
 
@@ -52,22 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string, password: string): Promise<boolean> => {
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/login`, {
+      const data = await fetchPublic('/login', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ email, password }),
       });
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ detail: "Login failed" }));
-        console.error('Login failed:', errorData.detail);
-        setIsLoading(false);
-        return false;
-      }
-
-      const data = await response.json();
       const loggedInUser: User = {
         name: data.name,
         email: email,
@@ -76,7 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
 
       setUser(loggedInUser);
-      // Always update all user-related localStorage fields
       localStorage.setItem('user', JSON.stringify(loggedInUser));
       localStorage.setItem('token', data.token);
       localStorage.setItem('role', data.role);
@@ -87,44 +76,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         localStorage.removeItem('userProfileImage');
       }
-      setIsLoading(false);
       return true;
     } catch (error) {
       console.error('Login error:', error);
-      setIsLoading(false);
       return false;
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const signup = async (
-    name: string, 
-    email: string, 
-    password: string, 
-    role: UserRole, 
+    name: string,
+    email: string,
+    password: string,
+    role: UserRole,
     profileImage?: string | null
   ): Promise<boolean> => {
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/signup`, {
+      await fetchPublic('/signup', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ name, email, password, role, profileImage }),
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ detail: "Signup failed" }));
-        console.error('Signup failed:', errorData.detail);
-        setIsLoading(false);
-        return false;
-      }
-      setIsLoading(false);
       return true;
     } catch (error) {
       console.error('Signup error:', error);
-      setIsLoading(false);
       return false;
+    } finally {
+      setIsLoading(false);
     }
   };
 

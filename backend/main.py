@@ -1,5 +1,6 @@
-from fastapi import FastAPI, HTTPException, Request, File, UploadFile, Form, Response, Query
+from fastapi import FastAPI, HTTPException, Request, File, UploadFile, Form, Response, Query, Depends, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import OAuth2PasswordBearer
 from starlette.responses import FileResponse
 from models import (
     UserSignup, UserLogin, 
@@ -7,7 +8,7 @@ from models import (
     SubmissionCreate, SubmissionUpdate, SubmissionResponse
 )
 from database import users_collection, tasks_collection, db
-from auth import hash_password, verify_password, create_token
+from auth import hash_password, verify_password, create_token, verify_token
 from bson import ObjectId
 from typing import List, Optional
 import os
@@ -23,6 +24,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+async def get_current_user(token: str = Depends(oauth2_scheme)):
+    payload = verify_token(token)
+    email: str = payload.get("sub") # The subject of the token is the user's email
+    if email is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = users_collection.find_one({"email": email})
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 # Initialize submissions collection
 submissions_collection = db["submissions"]
@@ -101,8 +122,7 @@ async def login(user: UserLogin, request: Request):
 
 # Task Endpoints
 @app.post("/tasks", response_model=TaskResponse)
-async def create_task(task: TaskCreate, request: Request):
-    print(f"Request received at /tasks (POST) from {request.client.host}")
+async def create_task(task: TaskCreate, current_user: dict = Depends(get_current_user)):
     task_data = task.model_dump()
     result = tasks_collection.insert_one(task_data)
     created_task = tasks_collection.find_one({"_id": result.inserted_id})
@@ -111,16 +131,14 @@ async def create_task(task: TaskCreate, request: Request):
     raise HTTPException(status_code=500, detail="Failed to create task")
 
 @app.get("/tasks", response_model=List[TaskResponse])
-async def get_all_tasks(request: Request):
-    print(f"Request received at /tasks (GET) from {request.client.host}")
+async def get_all_tasks(current_user: dict = Depends(get_current_user)):
     tasks = []
     for task_doc in tasks_collection.find():
         tasks.append(task_helper(task_doc))
     return tasks
 
 @app.get("/tasks/{task_id}", response_model=TaskResponse)
-async def get_task(task_id: str, request: Request):
-    print(f"Request received at /tasks/{task_id} (GET) from {request.client.host}")
+async def get_task(task_id: str, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(task_id):
         raise HTTPException(status_code=400, detail="Invalid Task ID format")
     task_doc = tasks_collection.find_one({"_id": ObjectId(task_id)})
@@ -129,8 +147,7 @@ async def get_task(task_id: str, request: Request):
     raise HTTPException(status_code=404, detail=f"Task with id {task_id} not found")
 
 @app.put("/tasks/{task_id}", response_model=TaskResponse)
-async def update_task(task_id: str, task_update: TaskUpdate, request: Request):
-    print(f"Request received at /tasks/{task_id} (PUT) from {request.client.host}")
+async def update_task(task_id: str, task_update: TaskUpdate, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(task_id):
         raise HTTPException(status_code=400, detail="Invalid Task ID format")
     
@@ -151,8 +168,7 @@ async def update_task(task_id: str, task_update: TaskUpdate, request: Request):
     raise HTTPException(status_code=500, detail="Failed to retrieve updated task")
 
 @app.delete("/tasks/{task_id}")
-async def delete_task(task_id: str, request: Request):
-    print(f"Request received at /tasks/{task_id} (DELETE) from {request.client.host}")
+async def delete_task(task_id: str, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(task_id):
         raise HTTPException(status_code=400, detail="Invalid Task ID format")
     result = tasks_collection.delete_one({"_id": ObjectId(task_id)})
@@ -168,7 +184,8 @@ async def submit_task_assignment(
     student_name: str = Form(...),
     student_image: Optional[str] = Form(None),
     task_title: str = Form(...),
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
 ):
     if not ObjectId.is_valid(task_id):
         raise HTTPException(status_code=400, detail="Invalid Task ID format")
@@ -228,8 +245,7 @@ async def submit_task_assignment(
         await file.close()
 
 @app.get("/submissions", response_model=List[SubmissionResponse])
-async def get_all_submissions(request: Request, taskId: str = Query(None), studentId: str = Query(None)):
-    print(f"Request received at /submissions (GET) from {request.client.host}")
+async def get_all_submissions(taskId: str = Query(None), studentId: str = Query(None), current_user: dict = Depends(get_current_user)):
     query = {}
     if taskId:
         query["taskId"] = taskId
@@ -241,8 +257,7 @@ async def get_all_submissions(request: Request, taskId: str = Query(None), stude
     return submissions
 
 @app.get("/submissions/file/{submission_id}")
-async def download_submission_file(submission_id: str, request: Request):
-    print(f"Request received at /submissions/file/{submission_id} (GET) from {request.client.host}")
+async def download_submission_file(submission_id: str, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(submission_id):
         raise HTTPException(status_code=400, detail="Invalid Submission ID format")
     
@@ -269,7 +284,8 @@ async def replace_submission(
     student_id: str = Form(...),
     student_name: str = Form(...),
     student_image: Optional[str] = Form(None),
-    task_title: str = Form(...)
+    task_title: str = Form(...),
+    current_user: dict = Depends(get_current_user)
 ):
     if not ObjectId.is_valid(submission_id):
         raise HTTPException(status_code=400, detail="Invalid Submission ID format")
@@ -308,7 +324,7 @@ async def replace_submission(
         await file.close()
 
 @app.delete("/submissions/{submission_id}")
-async def delete_submission(submission_id: str):
+async def delete_submission(submission_id: str, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(submission_id):
         raise HTTPException(status_code=400, detail="Invalid Submission ID format")
     result = submissions_collection.delete_one({"_id": ObjectId(submission_id)})
@@ -317,8 +333,7 @@ async def delete_submission(submission_id: str):
     raise HTTPException(status_code=404, detail="Submission not found")
 
 @app.put("/submissions/{submission_id}/grade", response_model=SubmissionResponse)
-async def grade_submission(submission_id: str, submission_update: SubmissionUpdate, request: Request):
-    print(f"Request received at /submissions/{submission_id}/grade (PUT) from {request.client.host}")
+async def grade_submission(submission_id: str, submission_update: SubmissionUpdate, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(submission_id):
         raise HTTPException(status_code=400, detail="Invalid Submission ID format")
 
@@ -362,7 +377,7 @@ async def grade_submission(submission_id: str, submission_update: SubmissionUpda
     raise HTTPException(status_code=500, detail="Failed to retrieve updated submission")
 
 @app.get("/users")
-async def get_users(role: Optional[str] = None):
+async def get_users(role: Optional[str] = None, current_user: dict = Depends(get_current_user)):
     query = {}
     if role:
         query["role"] = role
